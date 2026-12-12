@@ -1,0 +1,672 @@
+name: Build APK
+
+# Достаточно одного файла: .github/workflows/build-apk.yml
+# Страница лаунчера встроена внутрь. Если в корне репозитория лежит свой
+# index.html, будет использован он. APK появится в разделе Releases.
+
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Prepare index.html
+        run: |
+          # Если index.html не загружен в репозиторий, берём встроенную копию
+          if [ -f index.html ]; then
+            echo "Использую index.html из репозитория"
+            exit 0
+          fi
+          echo "index.html не найден, создаю встроенную версию"
+          cat > index.html <<'EOF'
+          <!DOCTYPE html>
+          <html lang="ru">
+          <head>
+          <meta charset="UTF-8">
+          <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+          <meta name="theme-color" content="#10131a">
+          <title>GD Mod Launcher</title>
+          <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='28' fill='%23004c6a'/%3E%3Cpath d='M56 14 28 56h20l-6 30 30-44H52z' fill='%237fd4ff'/%3E%3C/svg%3E">
+          <style>
+          /* ===== Material 3 color roles ===== */
+          :root{
+            --primary:#006688; --on-primary:#fff;
+            --primary-container:#c4e7ff; --on-primary-container:#001e2d;
+            --secondary-container:#d5e4f3; --on-secondary-container:#0f1d2a;
+            --tertiary-container:#e8deff; --on-tertiary-container:#21005e;
+            --surface:#f8f9ff; --surface-container:#eceef5; --surface-container-high:#e6e8ef; --surface-container-highest:#e0e2e9;
+            --on-surface:#191c20; --on-surface-variant:#41484d;
+            --outline:#71787e; --outline-variant:#c1c7ce;
+            --scrim:#000; --snack:#2e3135; --on-snack:#eff0f7;
+            --shadow:0 1px 3px rgba(0,0,0,.2),0 4px 8px 3px rgba(0,0,0,.1);
+          }
+          @media (prefers-color-scheme:dark){
+            :root{
+              --primary:#7fd4ff; --on-primary:#00344a;
+              --primary-container:#004c6a; --on-primary-container:#c4e7ff;
+              --secondary-container:#3a4a58; --on-secondary-container:#d5e4f3;
+              --tertiary-container:#3d2f78; --on-tertiary-container:#e8deff;
+              --surface:#10131a; --surface-container:#1c2028; --surface-container-high:#262a33; --surface-container-highest:#31353e;
+              --on-surface:#e2e2e9; --on-surface-variant:#c1c7d1;
+              --outline:#8b919b; --outline-variant:#41484d;
+              --snack:#e2e2e9; --on-snack:#2e3135;
+            }
+          }
+          *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+          html,body{margin:0;height:100%}
+          body{background:var(--surface);color:var(--on-surface);font-family:Roboto,"Google Sans",system-ui,-apple-system,"Segoe UI",sans-serif;display:flex;flex-direction:column;align-items:center;overflow-x:hidden}
+          svg{display:block;fill:currentColor}
+
+          /* ===== Top app bar ===== */
+          .appbar{width:100%;max-width:480px;height:64px;display:flex;align-items:center;gap:12px;padding:0 16px}
+          .appbar .title{font-size:22px;font-weight:500;flex:1}
+          .appbar svg{width:24px;height:24px;color:var(--on-surface-variant)}
+
+          /* ===== Layout ===== */
+          main{width:100%;max-width:480px;padding:8px 16px 32px;flex:1;display:flex;flex-direction:column}
+          .hero{background:var(--surface-container);border-radius:28px;padding:32px 20px 24px;text-align:center}
+          .logo{width:120px;height:120px;margin:0 auto 16px;border-radius:36px;background:var(--primary-container);display:grid;place-items:center}
+          .logo svg{width:76px;height:76px;color:var(--primary)}
+          .hero h1{margin:0;font-size:28px;font-weight:400;line-height:36px}
+          .hero p{margin:4px 0 0;font-size:14px;color:var(--on-surface-variant);letter-spacing:.25px}
+          .actions{display:flex;flex-direction:column;gap:12px;margin-top:20px}
+
+          /* ===== Buttons (state layer + ripple) ===== */
+          .btn{position:relative;overflow:hidden;border:0;font:inherit;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;
+            height:56px;padding:0 24px 0 16px;border-radius:28px;font-size:16px;font-weight:500;letter-spacing:.1px;transition:box-shadow .2s,transform .1s}
+          .btn svg{width:24px;height:24px;flex:none}
+          .btn::before{content:"";position:absolute;inset:0;background:currentColor;opacity:0;transition:opacity .15s}
+          .btn:hover::before{opacity:.08}
+          .btn:focus-visible::before{opacity:.12}
+          .btn:active::before{opacity:.12}
+          .btn:focus-visible{outline:3px solid var(--primary);outline-offset:2px}
+          .btn.filled{background:var(--primary);color:var(--on-primary);height:64px;font-size:18px}
+          .btn.filled:hover{box-shadow:0 1px 3px rgba(0,0,0,.3)}
+          .btn.tonal{background:var(--secondary-container);color:var(--on-secondary-container)}
+          .btn.outlined{background:transparent;color:var(--primary);border:1px solid var(--outline);height:40px;padding:0 24px 0 16px;border-radius:20px;font-size:14px}
+          .btn.outlined svg{width:18px;height:18px}
+          .btn.text{background:transparent;color:var(--primary);height:40px;padding:0 16px 0 12px;border-radius:20px;font-size:14px}
+          .btn.text svg{width:18px;height:18px}
+          .btn.small-tonal{background:var(--secondary-container);color:var(--on-secondary-container);height:40px;padding:0 24px 0 16px;border-radius:20px;font-size:14px}
+          .btn.small-tonal svg{width:18px;height:18px}
+          .ripple{position:absolute;border-radius:50%;background:currentColor;opacity:.16;transform:scale(0);animation:rip .5s ease-out forwards;pointer-events:none}
+          @keyframes rip{to{transform:scale(1);opacity:0}}
+
+          /* ===== Scrim + bottom sheet ===== */
+          .scrim{position:fixed;inset:0;background:var(--scrim);opacity:0;pointer-events:none;transition:opacity .3s;z-index:10}
+          .scrim.show{opacity:.32;pointer-events:auto}
+          .sheet{position:fixed;left:50%;bottom:0;width:100%;max-width:560px;transform:translate(-50%,105%);background:var(--surface-container-high);
+            border-radius:28px 28px 0 0;padding:0 16px calc(24px + env(safe-area-inset-bottom));z-index:11;transition:transform .4s cubic-bezier(.2,0,0,1);max-height:90vh;overflow-y:auto}
+          .sheet.open{transform:translate(-50%,0)}
+          .handle{width:32px;height:4px;border-radius:2px;background:var(--on-surface-variant);opacity:.4;margin:16px auto 8px}
+          .sheet h2{margin:8px 8px 12px;font-size:24px;font-weight:400}
+
+          /* ===== List item ===== */
+          .item{background:var(--surface-container);border-radius:20px;padding:12px 16px;margin-bottom:8px}
+          .item-row{display:flex;align-items:center;gap:16px;min-height:56px}
+          .lead{width:40px;height:40px;border-radius:20px;display:grid;place-items:center;flex:none}
+          .lead svg{width:24px;height:24px}
+          .lead.a{background:var(--primary-container);color:var(--on-primary-container)}
+          .lead.b{background:var(--tertiary-container);color:var(--on-tertiary-container)}
+          .lead.c{background:var(--secondary-container);color:var(--on-secondary-container)}
+          .txt{flex:1;min-width:0}
+          .txt b{display:block;font-weight:500;font-size:16px;line-height:24px}
+          .txt small{display:block;font-size:14px;line-height:20px;color:var(--on-surface-variant)}
+
+          /* ===== Switch (M3, with check icon) ===== */
+          .switch{position:relative;width:52px;height:32px;flex:none}
+          .switch input{position:absolute;inset:0;width:100%;height:100%;opacity:0;margin:0;cursor:pointer;z-index:2}
+          .track{position:absolute;inset:0;border-radius:16px;border:2px solid var(--outline);background:var(--surface-container-highest);transition:.2s}
+          .thumb{position:absolute;top:50%;left:6px;width:16px;height:16px;border-radius:50%;background:var(--outline);transform:translateY(-50%);transition:.2s cubic-bezier(.2,0,0,1);display:grid;place-items:center}
+          .thumb svg{width:16px;height:16px;color:var(--on-primary-container);opacity:0;transition:.2s}
+          .switch input:checked ~ .track{background:var(--primary);border-color:var(--primary)}
+          .switch input:checked ~ .thumb{left:22px;width:24px;height:24px;background:var(--on-primary)}
+          .switch input:checked ~ .thumb svg{opacity:1;width:16px;height:16px;color:var(--primary)}
+          .switch input:focus-visible ~ .track{outline:3px solid var(--primary);outline-offset:2px}
+
+          /* ===== Music options ===== */
+          .music-opts{display:none;padding:12px 0 4px}
+          .music-opts.show{display:block}
+          .field{position:relative;margin-bottom:12px}
+          .field input{width:100%;height:56px;padding:16px;border-radius:4px;border:1px solid var(--outline);background:transparent;color:var(--on-surface);font:inherit;font-size:16px;outline:none;transition:border-color .15s}
+          .field input:focus{border:2px solid var(--primary);padding:15px}
+          .field label{position:absolute;left:12px;top:16px;padding:0 4px;background:var(--surface-container);color:var(--on-surface-variant);font-size:16px;pointer-events:none;transition:.15s;transform-origin:left top}
+          .field input:focus + label,.field input:not(:placeholder-shown) + label{top:-9px;font-size:12px}
+          .field input:focus + label{color:var(--primary)}
+          .row-btns{display:flex;flex-wrap:wrap;gap:8px}
+          .fname{font-size:12px;color:var(--on-surface-variant);margin:8px 4px 0;word-break:break-all}
+          audio{width:100%;margin-top:12px;display:none}
+          .foot{display:flex;justify-content:space-between;align-items:center;margin-top:8px}
+          .note{display:flex;gap:12px;background:var(--surface-container);border-radius:16px;padding:12px 16px;margin-top:12px;font-size:13px;line-height:18px;color:var(--on-surface-variant)}
+          .note svg{width:20px;height:20px;flex:none;color:var(--primary);margin-top:1px}
+
+          /* ===== Snackbar ===== */
+          .snack{position:fixed;left:50%;bottom:24px;transform:translate(-50%,120px);background:var(--snack);color:var(--on-snack);padding:14px 16px;border-radius:4px;font-size:14px;min-width:240px;max-width:90vw;z-index:20;transition:transform .3s cubic-bezier(.2,0,0,1);box-shadow:var(--shadow)}
+          .snack.show{transform:translate(-50%,0)}
+          </style>
+          </head>
+          <body>
+
+          <!-- SVG-спрайт: все иконки (Material Symbols, заливка) -->
+          <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+            <symbol id="i-play" viewBox="0 -960 960 960"><path d="M320-200v-560l440 280-440 280Z"/></symbol>
+            <symbol id="i-ext" viewBox="0 -960 960 960"><path d="M352-120H200q-33 0-56.5-23.5T120-200v-152q48 0 84-30.5t36-77.5q0-47-36-77.5T120-568v-152q0-33 23.5-56.5T200-800h160q0-42 29-71t71-29q42 0 71 29t29 71h160q33 0 56.5 23.5T800-720v160q42 0 71 29t29 71q0 42-29 71t-71 29v160q0 33-23.5 56.5T720-120H568q0-50-31.5-85T460-240q-45 0-76.5 35T352-120Z"/></symbol>
+            <symbol id="i-shield" viewBox="0 -960 960 960"><path d="M480-80q-139-35-229.5-159.5T160-516v-244l320-120 320 120v244q0 152-90.500 276.500T480-80Zm-40-200 224-224-56-58-168 168-84-84-56 58 140 140Z"/></symbol>
+            <symbol id="i-music" viewBox="0 -960 960 960"><path d="M400-120q-66 0-113-47t-47-113q0-66 47-113t113-47q23 0 42.500 5.500T480-418v-422h240v160H560v400q0 66-47 113t-113 47Z"/></symbol>
+            <symbol id="i-eye-off" viewBox="0 -960 960 960"><path d="m644-428-58-58q9-47-27-88t-93-32l-58-58q17-8 34.500-12t37.500-4q75 0 127.500 52.500T660-500q0 20-4 37.500T644-428Zm128 126-58-56q38-29 67.500-63.500T832-500q-50-101-143.500-160.500T480-720q-29 0-57 4t-55 12l-62-62q41-17 84-25.500t90-8.500q151 0 269 83.500T920-500q-23 59-60.500 109.500T772-302Zm20 246L624-222q-35 11-70.500 16.500T480-200q-151 0-269-83.500T40-500q21-53 53-98.500t73-81.500L56-792l56-56 736 736-56 56ZM222-624q-29 26-53 57t-41 67q50 101 143.500 160.500T480-280q20 0 39-2.500t39-5.500l-36-38q-11 3-21 4.500t-21 1.500q-75 0-127.500-52.500T300-500q0-11 1.500-21t4.500-21l-84-82Zm319 93Zm-151 75Z"/></symbol>
+            <symbol id="i-check" viewBox="0 -960 960 960"><path d="M382-240 154-468l57-57 171 171 367-367 57 57-424 424Z"/></symbol>
+            <symbol id="i-download" viewBox="0 -960 960 960"><path d="M480-320 280-520l56-58 104 104v-326h80v326l104-104 56 58-200 200ZM240-160q-33 0-56.500-23.500T160-240v-120h80v120h480v-120h80v120q0 33-23.500 56.500T720-160H240Z"/></symbol>
+            <symbol id="i-upload" viewBox="0 -960 960 960"><path d="M440-320v-326L336-542l-56-58 200-200 200 200-56 58-104-104v326h-80ZM240-160q-33 0-56.500-23.500T160-240v-120h80v120h480v-120h80v120q0 33-23.500 56.500T720-160H240Z"/></symbol>
+            <symbol id="i-headphones" viewBox="0 -960 960 960"><path d="M360-120H200q-33 0-56.500-23.500T120-200v-280q0-75 28.500-140.500t77-114q48.500-48.500 114-77T480-840q75 0 140.500 28.500t114 77q48.500 48.500 77 114T840-480v280q0 33-23.500 56.500T760-120H600v-320h160v-40q0-117-81.500-198.500T480-760q-117 0-198.500 81.500T200-480v40h160v320Z"/></symbol>
+            <symbol id="i-info" viewBox="0 -960 960 960"><path d="M440-280h80v-240h-80v240Zm40-320q17 0 28.500-11.500T520-640q0-17-11.500-28.500T480-680q-17 0-28.500 11.500T440-640q0 17 11.500 28.500T480-600Zm0 520q-83 0-156-31.500T197-197q-54-54-85.500-127T80-480q0-83 31.500-156T197-763q54-54 127-85.500T480-880q83 0 156 31.500T763-763q54 54 85.500 127T880-480q0 83-31.500 156T763-197q-54 54-127 85.500T480-80Z"/></symbol>
+            <symbol id="i-close" viewBox="0 -960 960 960"><path d="m256-200-56-56 224-224-224-224 56-56 224 224 224-224 56 56-224 224 224 224-56 56-224-224-224 224Z"/></symbol>
+            <symbol id="i-bolt" viewBox="0 0 100 100"><path d="M58 8 24 56h22l-7 36 37-52H54z"/></symbol>
+          </svg>
+
+          <header class="appbar">
+            <svg style="color:var(--primary)"><use href="#i-bolt"/></svg>
+            <span class="title">GD Mod Launcher</span>
+          </header>
+
+          <main>
+            <section class="hero">
+              <div class="logo"><svg viewBox="0 0 100 100"><use href="#i-bolt"/></svg></div>
+              <h1>Geometry Dash</h1>
+              <p>Запуск игры и меню модов</p>
+              <div class="actions">
+                <button class="btn filled" id="play"><svg><use href="#i-play"/></svg>Играть</button>
+                <button class="btn tonal" id="openMods"><svg><use href="#i-ext"/></svg>Моды</button>
+              </div>
+            </section>
+          </main>
+
+          <div class="scrim" id="scrim"></div>
+
+          <!-- Bottom sheet с модами -->
+          <aside class="sheet" id="sheet" role="dialog" aria-label="Моды">
+            <div class="handle"></div>
+            <h2>Моды</h2>
+
+            <div class="item">
+              <div class="item-row">
+                <div class="lead a"><svg><use href="#i-shield"/></svg></div>
+                <div class="txt"><b>Бессмертие</b><small>Шипы и блоки не убивают</small></div>
+                <label class="switch"><input type="checkbox" id="god" aria-label="Бессмертие"><span class="track"></span><span class="thumb"><svg><use href="#i-check"/></svg></span></label>
+              </div>
+            </div>
+
+            <div class="item">
+              <div class="item-row">
+                <div class="lead b"><svg><use href="#i-music"/></svg></div>
+                <div class="txt"><b>Своя музыка</b><small>Заменить музыку на любом уровне</small></div>
+                <label class="switch"><input type="checkbox" id="music" aria-label="Своя музыка"><span class="track"></span><span class="thumb"><svg><use href="#i-check"/></svg></span></label>
+              </div>
+              <div class="music-opts" id="musicOpts">
+                <div class="field">
+                  <input type="text" id="levelId" inputmode="numeric" placeholder=" ">
+                  <label for="levelId">ID уровня (пусто — все уровни)</label>
+                </div>
+                <div class="row-btns">
+                  <button class="btn outlined" id="pick"><svg><use href="#i-upload"/></svg>Выбрать аудио</button>
+                  <button class="btn small-tonal" id="preview"><svg><use href="#i-headphones"/></svg>Слушать</button>
+                </div>
+                <div class="fname" id="fname"></div>
+                <input type="file" id="audioFile" accept="audio/*" hidden>
+                <audio id="audio" controls></audio>
+              </div>
+            </div>
+
+            <div class="item">
+              <div class="item-row">
+                <div class="lead c"><svg><use href="#i-eye-off"/></svg></div>
+                <div class="txt"><b>Невидимка</b><small>Игрок не отображается</small></div>
+                <label class="switch"><input type="checkbox" id="invis" aria-label="Невидимка"><span class="track"></span><span class="thumb"><svg><use href="#i-check"/></svg></span></label>
+              </div>
+            </div>
+
+            <div class="foot">
+              <button class="btn text" id="export"><svg><use href="#i-download"/></svg>gd_mods.json</button>
+              <button class="btn text" id="closeSheet"><svg><use href="#i-close"/></svg>Закрыть</button>
+            </div>
+
+            <div class="note">
+              <svg><use href="#i-info"/></svg>
+              <span>Страница сохраняет настройки и запускает игру, но не меняет код Geometry Dash. Чтобы моды работали внутри игры, нужен мод-лоадер Geode (geode-sdk.org); файл gd_mods.json — конфиг для такого мода.</span>
+            </div>
+          </aside>
+
+          <div class="snack" id="snack"></div>
+
+          <script>
+          const $ = id => document.getElementById(id);
+          const KEY = 'gd_mod_launcher_m3';
+          let cfg = {god:false, music:false, levelId:'', invis:false, musicFileName:''};
+          try { Object.assign(cfg, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch(e){}
+          const save = () => { try { localStorage.setItem(KEY, JSON.stringify(cfg)); } catch(e){} };
+
+          /* Snackbar */
+          let st;
+          function snack(t){ const s=$('snack'); s.textContent=t; s.classList.add('show'); clearTimeout(st); st=setTimeout(()=>s.classList.remove('show'),2500); }
+
+          /* Ripple */
+          document.addEventListener('pointerdown', e => {
+            const b = e.target.closest('.btn'); if(!b) return;
+            const r = b.getBoundingClientRect(), d = Math.max(r.width, r.height)*2;
+            const el = document.createElement('span'); el.className='ripple';
+            el.style.cssText = `width:${d}px;height:${d}px;left:${e.clientX-r.left-d/2}px;top:${e.clientY-r.top-d/2}px`;
+            b.appendChild(el); setTimeout(()=>el.remove(),500);
+          });
+
+          /* Sheet */
+          const sheet=$('sheet'), scrim=$('scrim');
+          const openSheet  = () => { sheet.classList.add('open'); scrim.classList.add('show'); };
+          const closeSheet = () => { sheet.classList.remove('open'); scrim.classList.remove('show'); };
+          $('openMods').onclick = openSheet;
+          $('closeSheet').onclick = closeSheet;
+          scrim.onclick = closeSheet;
+          addEventListener('keydown', e => { if(e.key==='Escape') closeSheet(); });
+
+          /* Восстановить состояние */
+          $('god').checked=cfg.god; $('invis').checked=cfg.invis; $('music').checked=cfg.music;
+          $('levelId').value=cfg.levelId; $('fname').textContent=cfg.musicFileName?('Файл: '+cfg.musicFileName):'';
+          $('musicOpts').classList.toggle('show', cfg.music);
+
+          $('god').onchange   = e => { cfg.god=e.target.checked;   save(); snack('Бессмертие: '+(cfg.god?'включено':'выключено')); };
+          $('invis').onchange = e => { cfg.invis=e.target.checked; save(); snack('Невидимка: '+(cfg.invis?'включена':'выключена')); };
+          $('music').onchange = e => { cfg.music=e.target.checked; $('musicOpts').classList.toggle('show',cfg.music); save(); snack('Своя музыка: '+(cfg.music?'включена':'выключена')); };
+          $('levelId').oninput = e => { cfg.levelId=e.target.value.replace(/\D/g,''); e.target.value=cfg.levelId; save(); };
+
+          $('pick').onclick = () => $('audioFile').click();
+          $('audioFile').onchange = e => {
+            const f=e.target.files[0]; if(!f) return;
+            cfg.musicFileName=f.name; save();
+            $('fname').textContent='Файл: '+f.name;
+            const a=$('audio'); a.src=URL.createObjectURL(f); a.style.display='block';
+          };
+          $('preview').onclick = () => { const a=$('audio'); if(a.src){ a.play(); } else snack('Сначала выбери аудиофайл'); };
+
+          $('export').onclick = () => {
+            if(window.GDBridge){
+              snack(GDBridge.saveFile('gd_mods.json', JSON.stringify(cfg,null,2)) ? 'Сохранено в папку «Загрузки»' : 'Не удалось сохранить файл');
+              return;
+            }
+            const blob=new Blob([JSON.stringify(cfg,null,2)],{type:'application/json'});
+            const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download='gd_mods.json'; a.click();
+            snack('Конфиг сохранён');
+          };
+
+          /* Запуск игры */
+          const GD_PKG = 'com.robtopx.geometryjump';
+          const GD_INTENT = 'intent:#Intent;action=android.intent.action.MAIN;category=android.intent.category.LAUNCHER;package=' + GD_PKG + ';end';
+
+          function launchAndroid(){
+            /* Нативное приложение (сборка из GitHub Actions): запуск через мост */
+            if(window.GDBridge){
+              if(!GDBridge.launch()) snack('Geometry Dash не установлен на этом телефоне');
+              return;
+            }
+            const isWebView = /\bwv\b/.test(navigator.userAgent); /* APK из конструктора = WebView */
+            if(!isWebView){
+              /* обычный Chrome: intent работает напрямую */
+              location.href = GD_INTENT;
+              return;
+            }
+            /* WebView: пробуем через скрытый iframe, чтобы страница не заменялась экраном ошибки */
+            let left = false;
+            const onVis = () => { if(document.hidden) left = true; };
+            document.addEventListener('visibilitychange', onVis);
+            const f = document.createElement('iframe');
+            f.style.display = 'none'; f.src = GD_INTENT;
+            document.body.appendChild(f);
+            setTimeout(() => {
+              f.remove();
+              document.removeEventListener('visibilitychange', onVis);
+              if(!left) snack('Это приложение не может открыть игру само. Запусти Geometry Dash с рабочего стола.');
+            }, 1800);
+          }
+
+          $('play').onclick = () => {
+            const ua = navigator.userAgent;
+            snack('Запускаю Geometry Dash…');
+            if(/Android/i.test(ua)){ launchAndroid(); }
+            else if(/iPhone|iPad|iPod/i.test(ua)){ snack('На iOS открой игру с главного экрана'); }
+            else { location.href = 'steam://run/322170'; } /* ПК: Steam, Geometry Dash */
+          };
+          </script>
+          </body>
+          </html>
+          EOF
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-34 build-tools;34.0.0'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Generate Android project
+        run: |
+          set -euo pipefail
+          P=android-build
+          rm -rf "$P"
+          mkdir -p "$P/app/src/main/java/com/gdmod/launcher" \
+                   "$P/app/src/main/assets" \
+                   "$P/app/src/main/res/values" \
+                   "$P/app/src/main/res/drawable" \
+                   "$P/app/src/main/res/mipmap-anydpi"
+
+          cp index.html "$P/app/src/main/assets/index.html"
+
+          cat > "$P/settings.gradle" <<'EOF'
+          pluginManagement {
+              repositories {
+                  google()
+                  mavenCentral()
+                  gradlePluginPortal()
+              }
+          }
+          dependencyResolutionManagement {
+              repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+              repositories {
+                  google()
+                  mavenCentral()
+              }
+          }
+          rootProject.name = "GDModLauncher"
+          include ':app'
+          EOF
+
+          cat > "$P/build.gradle" <<'EOF'
+          plugins {
+              id 'com.android.application' version '8.5.2' apply false
+          }
+          EOF
+
+          cat > "$P/gradle.properties" <<'EOF'
+          org.gradle.jvmargs=-Xmx2048m -Dfile.encoding=UTF-8
+          android.useAndroidX=false
+          android.nonTransitiveRClass=true
+          EOF
+
+          cat > "$P/app/build.gradle" <<'EOF'
+          plugins {
+              id 'com.android.application'
+          }
+
+          android {
+              namespace 'com.gdmod.launcher'
+              compileSdk 34
+
+              defaultConfig {
+                  applicationId 'com.gdmod.launcher'
+                  minSdk 29
+                  targetSdk 34
+                  versionCode 1
+                  versionName '1.0'
+              }
+
+              buildTypes {
+                  release {
+                      minifyEnabled false
+                  }
+              }
+
+              compileOptions {
+                  sourceCompatibility JavaVersion.VERSION_17
+                  targetCompatibility JavaVersion.VERSION_17
+              }
+          }
+          EOF
+
+          cat > "$P/app/src/main/AndroidManifest.xml" <<'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+              <!-- Разрешает видеть установленный Geometry Dash, чтобы его запустить -->
+              <queries>
+                  <package android:name="com.robtopx.geometryjump" />
+              </queries>
+
+              <application
+                  android:allowBackup="false"
+                  android:icon="@mipmap/ic_launcher"
+                  android:roundIcon="@mipmap/ic_launcher"
+                  android:label="GD Mod Launcher"
+                  android:theme="@style/AppTheme">
+
+                  <activity
+                      android:name=".MainActivity"
+                      android:exported="true"
+                      android:configChanges="orientation|screenSize|keyboardHidden|uiMode">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN" />
+                          <category android:name="android.intent.category.LAUNCHER" />
+                      </intent-filter>
+                  </activity>
+              </application>
+          </manifest>
+          EOF
+
+          cat > "$P/app/src/main/res/values/styles.xml" <<'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <resources>
+              <style name="AppTheme" parent="android:Theme.DeviceDefault.DayNight">
+                  <item name="android:windowActionBar">false</item>
+                  <item name="android:windowNoTitle">true</item>
+              </style>
+          </resources>
+          EOF
+
+          cat > "$P/app/src/main/res/values/colors.xml" <<'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <resources>
+              <color name="ic_bg">#004C6A</color>
+          </resources>
+          EOF
+
+          # Иконка: молния (viewport 108, безопасная зона по центру)
+          cat > "$P/app/src/main/res/drawable/ic_fg.xml" <<'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <vector xmlns:android="http://schemas.android.com/apk/res/android"
+              android:width="108dp"
+              android:height="108dp"
+              android:viewportWidth="108"
+              android:viewportHeight="108">
+              <group
+                  android:scaleX="0.5"
+                  android:scaleY="0.5"
+                  android:translateX="29"
+                  android:translateY="29">
+                  <path
+                      android:fillColor="#7FD4FF"
+                      android:pathData="M58,8 L24,56 L46,56 L39,92 L76,40 L54,40 Z" />
+              </group>
+          </vector>
+          EOF
+
+          cat > "$P/app/src/main/res/mipmap-anydpi/ic_launcher.xml" <<'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+              <background android:drawable="@color/ic_bg" />
+              <foreground android:drawable="@drawable/ic_fg" />
+              <monochrome android:drawable="@drawable/ic_fg" />
+          </adaptive-icon>
+          EOF
+
+          cat > "$P/app/src/main/java/com/gdmod/launcher/MainActivity.java" <<'EOF'
+          package com.gdmod.launcher;
+
+          import android.app.Activity;
+          import android.content.ContentValues;
+          import android.content.Intent;
+          import android.net.Uri;
+          import android.os.Bundle;
+          import android.os.Environment;
+          import android.provider.MediaStore;
+          import android.webkit.JavascriptInterface;
+          import android.webkit.ValueCallback;
+          import android.webkit.WebChromeClient;
+          import android.webkit.WebResourceRequest;
+          import android.webkit.WebSettings;
+          import android.webkit.WebView;
+          import android.webkit.WebViewClient;
+
+          import java.io.OutputStream;
+          import java.nio.charset.StandardCharsets;
+
+          public class MainActivity extends Activity {
+
+              private static final String GD_PACKAGE = "com.robtopx.geometryjump";
+              private static final int REQ_FILE = 1001;
+
+              private WebView web;
+              private ValueCallback<Uri[]> fileCallback;
+
+              @Override
+              protected void onCreate(Bundle savedInstanceState) {
+                  super.onCreate(savedInstanceState);
+
+                  web = new WebView(this);
+                  setContentView(web);
+
+                  WebSettings s = web.getSettings();
+                  s.setJavaScriptEnabled(true);
+                  s.setDomStorageEnabled(true);
+                  s.setAllowFileAccess(true);
+
+                  // Внутри приложения открываем только свои файлы, внешние ссылки блокируем
+                  web.setWebViewClient(new WebViewClient() {
+                      @Override
+                      public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                          return !"file".equals(request.getUrl().getScheme());
+                      }
+                  });
+
+                  // Выбор аудиофайла (<input type="file">)
+                  web.setWebChromeClient(new WebChromeClient() {
+                      @Override
+                      public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback,
+                                                       FileChooserParams params) {
+                          if (fileCallback != null) {
+                              fileCallback.onReceiveValue(null);
+                          }
+                          fileCallback = callback;
+                          try {
+                              startActivityForResult(params.createIntent(), REQ_FILE);
+                          } catch (Exception e) {
+                              fileCallback = null;
+                              return false;
+                          }
+                          return true;
+                      }
+                  });
+
+                  web.addJavascriptInterface(new Bridge(), "GDBridge");
+                  web.loadUrl("file:///android_asset/index.html");
+              }
+
+              @Override
+              protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+                  if (requestCode == REQ_FILE && fileCallback != null) {
+                      fileCallback.onReceiveValue(
+                              WebChromeClient.FileChooserParams.parseResult(resultCode, data));
+                      fileCallback = null;
+                      return;
+                  }
+                  super.onActivityResult(requestCode, resultCode, data);
+              }
+
+              @Override
+              public void onBackPressed() {
+                  finish();
+              }
+
+              /** Мост JavaScript -> Android (в странице доступен как window.GDBridge) */
+              private class Bridge {
+
+                  /** Запускает установленный Geometry Dash. false — игра не найдена. */
+                  @JavascriptInterface
+                  public boolean launch() {
+                      try {
+                          Intent i = getPackageManager().getLaunchIntentForPackage(GD_PACKAGE);
+                          if (i == null) {
+                              return false;
+                          }
+                          i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                          startActivity(i);
+                          return true;
+                      } catch (Exception e) {
+                          return false;
+                      }
+                  }
+
+                  /** Сохраняет текстовый файл в папку «Загрузки». */
+                  @JavascriptInterface
+                  public boolean saveFile(String name, String content) {
+                      try {
+                          ContentValues v = new ContentValues();
+                          v.put(MediaStore.Downloads.DISPLAY_NAME, name);
+                          v.put(MediaStore.Downloads.MIME_TYPE, "application/json");
+                          v.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
+                          Uri uri = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
+                          if (uri == null) {
+                              return false;
+                          }
+                          try (OutputStream os = getContentResolver().openOutputStream(uri)) {
+                              if (os == null) {
+                                  return false;
+                              }
+                              os.write(content.getBytes(StandardCharsets.UTF_8));
+                          }
+                          return true;
+                      } catch (Exception e) {
+                          return false;
+                      }
+                  }
+              }
+          }
+          EOF
+
+          find "$P" -type f | sort
+
+      - name: Build debug APK
+        working-directory: android-build
+        run: gradle assembleDebug --no-daemon --stacktrace
+
+      - name: Rename APK
+        run: cp android-build/app/build/outputs/apk/debug/app-debug.apk GD-Mod-Launcher.apk
+
+      - name: Upload APK as artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: GD-Mod-Launcher
+          path: GD-Mod-Launcher.apk
+
+      - name: Publish APK to Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          target_commitish: ${{ github.sha }}
+          name: GD Mod Launcher, сборка ${{ github.run_number }}
+          body: Скачай GD-Mod-Launcher.apk и установи на телефон.
+          files: GD-Mod-Launcher.apk
